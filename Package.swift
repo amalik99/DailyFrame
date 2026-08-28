@@ -19,6 +19,13 @@ let package = Package(
                 // single-actor, and this avoids strict-concurrency noise for contributors.
                 .swiftLanguageMode(.v5)
             ]
-        )
+        ),
+        .testTarget(
+            name: "DailyFrameTests",
+            dependencies: ["DailyFrame"],
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
     ]
 )

@@ -14,6 +14,8 @@ final class Settings: ObservableObject {
         static let saveToFolder = "saveToFolder"
         static let bingMarket = "bingMarket"
         static let lastChangeDay = "lastChangeDay"
+        static let changeInterval = "changeInterval"
+        static let lastChangeDate = "lastChangeDate"
     }
 
     @Published var source: SourceKind {
@@ -31,6 +33,9 @@ final class Settings: ObservableObject {
     @Published var bingMarket: String {
         didSet { defaults.set(bingMarket, forKey: Key.bingMarket) }
     }
+    @Published var changeInterval: WallpaperChangeInterval {
+        didSet { defaults.set(changeInterval.rawValue, forKey: Key.changeInterval) }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -40,6 +45,7 @@ final class Settings: ObservableObject {
             Key.showCredit: true,
             Key.saveToFolder: false,
             Key.bingMarket: "en-US",
+            Key.changeInterval: WallpaperChangeInterval.daily.rawValue,
         ])
 
         source = SourceKind(rawValue: defaults.string(forKey: Key.source) ?? "") ?? .bing
@@ -47,6 +53,9 @@ final class Settings: ObservableObject {
         showCredit = defaults.bool(forKey: Key.showCredit)
         saveToFolder = defaults.bool(forKey: Key.saveToFolder)
         bingMarket = defaults.string(forKey: Key.bingMarket) ?? "en-US"
+        changeInterval = WallpaperChangeInterval(
+            rawValue: defaults.string(forKey: Key.changeInterval) ?? ""
+        ) ?? .daily
     }
 
     /// The calendar day (`yyyy-MM-dd`) on which the wallpaper was last changed.
@@ -54,5 +63,12 @@ final class Settings: ObservableObject {
     var lastChangeDay: String? {
         get { defaults.string(forKey: Key.lastChangeDay) }
         set { defaults.set(newValue, forKey: Key.lastChangeDay) }
+    }
+
+    /// Exact time of the most recent automatic or explicit Change action.
+    /// Used only for sub-daily Unsplash scheduling.
+    var lastChangeDate: Date? {
+        get { defaults.object(forKey: Key.lastChangeDate) as? Date }
+        set { defaults.set(newValue, forKey: Key.lastChangeDate) }
     }
 }

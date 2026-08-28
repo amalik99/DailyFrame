@@ -42,17 +42,20 @@ struct WallpaperManager {
     }
 
     private func download(_ item: WallpaperItem) async throws -> URL {
-        let (data, response) = try await session.data(from: item.imageURL)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw WallpaperSourceError.badResponse
-        }
-
         let directory = Self.supportDirectory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         // A stable, item-specific filename ensures the OS reloads the picture
         // (it caches by URL) while reusing the same file for the same image.
         let fileURL = directory.appendingPathComponent(Self.safeFileName(for: item))
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            return fileURL
+        }
+
+        let (data, response) = try await session.data(from: item.imageURL)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw WallpaperSourceError.badResponse
+        }
         try data.write(to: fileURL, options: .atomic)
         return fileURL
     }

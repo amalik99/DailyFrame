@@ -160,6 +160,26 @@ private struct SettingsPanel: View {
                 }
             }
 
+            if settings.source == .bing {
+                Picker("Change interval", selection: .constant(WallpaperChangeInterval.daily)) {
+                    Text(WallpaperChangeInterval.daily.displayName)
+                        .tag(WallpaperChangeInterval.daily)
+                }
+                .disabled(true)
+                Text("Bing publishes one new image per day.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Change interval", selection: $settings.changeInterval) {
+                    ForEach(WallpaperChangeInterval.allCases) { interval in
+                        Text(interval.displayName).tag(interval)
+                    }
+                }
+                .onChange(of: settings.changeInterval) { _ in
+                    state.refreshIntervalChanged()
+                }
+            }
+
             Divider()
 
             Toggle("Launch at login", isOn: Binding(

@@ -3,7 +3,7 @@ import Combine
 import os
 import SwiftUI
 
-/// The app's single source of truth: owns settings, drives the daily refresh,
+/// The app's single source of truth: owns settings, drives automatic refreshes,
 /// and exposes the actions the menu invokes (Change / Next / Previous).
 @MainActor
 final class AppState: ObservableObject {
@@ -24,7 +24,7 @@ final class AppState: ObservableObject {
     /// Recently fetched wallpapers, newest first; `index` is what's displayed.
     private var history: [WallpaperItem] = []
     private var index = 0
-    private var dailyTimer: Timer?
+    private var refreshTimer: Timer?
     private let log = Logger(subsystem: "ai.cloudlabs.dailyframe", category: "AppState")
 
     init() {
@@ -34,11 +34,8 @@ final class AppState: ObservableObject {
 
     // MARK: - Lifecycle
 
-    /// Called once at launch: wires observers, starts the daily timer, and
-    /// applies today's wallpaper if one isn't already set for today.
+    /// Called once at launch: wires observers and applies a wallpaper if due.
     func start() {
-        scheduleDailyCheck()
-
         // Re-apply when displays change (e.g. a monitor is connected).
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -47,7 +44,7 @@ final class AppState: ObservableObject {
             Task { @MainActor in self?.reapplyCurrent() }
         }
 
-        // Check for a fresh daily wallpaper when the Mac wakes from sleep.
+        // Check for a due wallpaper when the Mac wakes from sleep.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main
@@ -68,13 +65,14 @@ final class AppState: ObservableObject {
     /// Force a fresh fetch and apply the newest image (the "Change" button).
     func changeNow() {
         Task {
-            await run {
+            let succeeded = await run {
                 let list = try await self.fetchList()
                 self.history = list
                 self.index = 0
                 try await self.performApply(list[0])
-                self.settings.lastChangeDay = Self.dayString()
+                self.recordChange()
             }
+            self.scheduleRefreshCheck(retryAfterFailure: !succeeded)
         }
     }
 
@@ -108,35 +106,82 @@ final class AppState: ObservableObject {
         changeNow()
     }
 
-    // MARK: - Daily refresh
-
-    /// Apply a new wallpaper if one hasn't been set today.
-    func refreshIfNeeded() async {
-        if settings.lastChangeDay == Self.dayString(), current != nil { return }
-        await run {
-            let list = try await self.fetchList()
-            self.history = list
-            self.index = 0
-            try await self.performApply(list[0])
-            self.settings.lastChangeDay = Self.dayString()
-        }
+    /// Re-evaluate immediately when the user changes the Unsplash interval.
+    func refreshIntervalChanged() {
+        Task { await refreshIfNeeded() }
     }
 
-    private func scheduleDailyCheck() {
-        dailyTimer?.invalidate()
-        // A day boundary can pass while the app runs; poll every 30 minutes.
-        let timer = Timer(timeInterval: 1800, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refreshIfNeeded() }
+    // MARK: - Automatic refresh
+
+    /// Apply a new wallpaper if the effective interval has elapsed.
+    func refreshIfNeeded() async {
+        guard isRefreshDue() else {
+            scheduleRefreshCheck()
+            return
         }
+
+        let succeeded = await run {
+            try await self.performAutomaticChange()
+            self.recordChange()
+        }
+        scheduleRefreshCheck(retryAfterFailure: !succeeded)
+    }
+
+    private var effectiveChangeInterval: WallpaperChangeInterval {
+        settings.source == .bing ? .daily : settings.changeInterval
+    }
+
+    private func isRefreshDue(now: Date = Date()) -> Bool {
+        guard current != nil else { return true }
+        if effectiveChangeInterval == .daily {
+            return settings.lastChangeDay != Self.dayString(now)
+        }
+        return effectiveChangeInterval.isDue(
+            lastChangeAt: settings.lastChangeDate,
+            now: now
+        )
+    }
+
+    private func recordChange(at date: Date = Date()) {
+        settings.lastChangeDay = Self.dayString(date)
+        settings.lastChangeDate = date
+    }
+
+    private func scheduleRefreshCheck(retryAfterFailure: Bool = false) {
+        refreshTimer?.invalidate()
+
+        let timer: Timer
+        if effectiveChangeInterval == .daily {
+            // Preserve the existing low-frequency calendar-day check.
+            timer = Timer(timeInterval: 1800, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.refreshIfNeeded() }
+            }
+            timer.tolerance = 300
+        } else {
+            guard let timeInterval = effectiveChangeInterval.timeInterval else {
+                preconditionFailure("Sub-daily intervals must define a duration")
+            }
+            let retryDate = Date().addingTimeInterval(1800)
+            let dueDate = settings.lastChangeDate.map {
+                $0.addingTimeInterval(timeInterval)
+            } ?? Date()
+            let fireDate = retryAfterFailure ? retryDate : max(Date(), dueDate)
+            timer = Timer(fire: fireDate, interval: 0, repeats: false) { [weak self] _ in
+                Task { @MainActor in await self?.refreshIfNeeded() }
+            }
+            timer.tolerance = 60
+        }
+
         RunLoop.main.add(timer, forMode: .common)
-        dailyTimer = timer
+        refreshTimer = timer
     }
 
     // MARK: - Internals
 
     /// Run `work`, serializing it behind `isWorking` and surfacing errors.
-    private func run(_ work: @escaping () async throws -> Void) async {
-        guard !isWorking else { return }
+    @discardableResult
+    private func run(_ work: @escaping () async throws -> Void) async -> Bool {
+        guard !isWorking else { return false }
         isWorking = true
         statusMessage = nil
         do {
@@ -144,8 +189,11 @@ final class AppState: ObservableObject {
         } catch {
             statusMessage = error.localizedDescription
             log.error("\(error.localizedDescription, privacy: .public)")
+            isWorking = false
+            return false
         }
         isWorking = false
+        return true
     }
 
     private func shift(_ delta: Int) async throws {
@@ -158,6 +206,24 @@ final class AppState: ObservableObject {
         guard target >= 0, target < history.count else { return }
         index = target
         try await performApply(history[index])
+    }
+
+    /// Bing needs a fresh fetch for its new daily item. Unsplash rotates the
+    /// already-fetched list and only asks the provider for more at the end.
+    private func performAutomaticChange() async throws {
+        if settings.source == .unsplash, !history.isEmpty {
+            if index + 1 >= history.count {
+                await fetchMore()
+            }
+            index = index + 1 < history.count ? index + 1 : 0
+            try await performApply(history[index])
+            return
+        }
+
+        let list = try await fetchList()
+        history = list
+        index = 0
+        try await performApply(list[0])
     }
 
     /// Append any not-yet-seen wallpapers from a fresh fetch (grows the Unsplash
