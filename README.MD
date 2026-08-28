@@ -22,6 +22,7 @@ windows, no clutter: just a small menu in the status bar.
 - ⏮️ **Previous / Next / Change** to browse and re-roll wallpapers.
 - ⚙️ **A tidy Settings screen** (behind the gear) keeps the main menu minimal:
   - 🚀 **Launch at login** (one toggle).
+  - ⌨️ **Next wallpaper shortcut** (`⌃⌥⌘N`, opt-in).
   - 🖥️ **Apply to all displays** or just the main one.
   - 🏷️ **Show photo title & credit** in the menu.
   - 💾 **Save image** to `~/Pictures/Daily Frame`.

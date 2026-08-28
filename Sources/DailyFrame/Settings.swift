@@ -8,6 +8,7 @@ final class Settings: ObservableObject {
     private let defaults: UserDefaults
 
     private enum Key {
+        static let globalShortcutEnabled = "globalShortcutEnabled"
         static let source = "source"
         static let applyToAllDisplays = "applyToAllDisplays"
         static let showCredit = "showCredit"
@@ -16,6 +17,12 @@ final class Settings: ObservableObject {
         static let lastChangeDay = "lastChangeDay"
     }
 
+    @Published var globalShortcutEnabled: Bool {
+        didSet {
+            defaults.set(globalShortcutEnabled, forKey: Key.globalShortcutEnabled)
+            NotificationCenter.default.post(name: .globalShortcutSettingChanged, object: nil)
+        }
+    }
     @Published var source: SourceKind {
         didSet { defaults.set(source.rawValue, forKey: Key.source) }
     }
@@ -35,6 +42,7 @@ final class Settings: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
+            Key.globalShortcutEnabled: false,
             Key.source: SourceKind.bing.rawValue,
             Key.applyToAllDisplays: true,
             Key.showCredit: true,
@@ -42,6 +50,7 @@ final class Settings: ObservableObject {
             Key.bingMarket: "en-US",
         ])
 
+        globalShortcutEnabled = defaults.bool(forKey: Key.globalShortcutEnabled)
         source = SourceKind(rawValue: defaults.string(forKey: Key.source) ?? "") ?? .bing
         applyToAllDisplays = defaults.bool(forKey: Key.applyToAllDisplays)
         showCredit = defaults.bool(forKey: Key.showCredit)

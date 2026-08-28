@@ -84,6 +84,23 @@ final class AppState: ObservableObject {
     /// Show an older wallpaper, fetching more if needed.
     func previous() { Task { await run { try await self.shift(1) } } }
 
+    /// Advance through available wallpapers, wrapping after the oldest item.
+    /// Used by the global shortcut, where "next" means another wallpaper
+    /// rather than the history direction exposed by the menu arrows.
+    func nextWallpaper() {
+        Task {
+            await run {
+                guard !self.history.isEmpty else { return }
+                if self.index + 1 >= self.history.count,
+                   self.settings.source == .unsplash {
+                    await self.fetchMore()
+                }
+                self.index = self.index + 1 < self.history.count ? self.index + 1 : 0
+                try await self.performApply(self.history[self.index])
+            }
+        }
+    }
+
     /// Re-apply the current image (after a display or settings change).
     func reapplyCurrent() {
         guard let item = current else { return }

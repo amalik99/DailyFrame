@@ -23,9 +23,11 @@ struct DailyFrameApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = AppState()
+    private lazy var globalShortcutController = GlobalShortcutController(state: state)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         state.start()
+        globalShortcutController.start()
     }
 }

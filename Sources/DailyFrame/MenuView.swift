@@ -166,6 +166,10 @@ private struct SettingsPanel: View {
                 get: { state.launchAtLogin },
                 set: { state.setLaunchAtLogin($0) }
             ))
+            Toggle("Next wallpaper (⌃⌥⌘N)", isOn: Binding(
+                get: { settings.globalShortcutEnabled },
+                set: { settings.globalShortcutEnabled = $0 }
+            ))
             Toggle("Apply to all displays", isOn: $settings.applyToAllDisplays)
                 .onChange(of: settings.applyToAllDisplays) { _ in
                     state.reapplyCurrent()
