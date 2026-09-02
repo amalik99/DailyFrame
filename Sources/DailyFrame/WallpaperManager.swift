@@ -23,6 +23,10 @@ struct WallpaperManager {
             .appendingPathComponent("Daily Frame", isDirectory: true)
     }
 
+    static func cachedFileURL(for item: WallpaperItem) -> URL {
+        supportDirectory.appendingPathComponent(safeFileName(for: item))
+    }
+
     /// Downloads `item`, applies it to the requested screens, optionally saves a
     /// copy to `~/Pictures/Daily Frame`, and returns the local file URL.
     @discardableResult
@@ -34,6 +38,17 @@ struct WallpaperManager {
         for screen in screens {
             try NSWorkspace.shared.setDesktopImageURL(fileURL, for: screen, options: [:])
         }
+
+        // Cache maintenance is queued only after an image is used. It has no
+        // timer or polling, stays off the main actor, and never touches saved
+        // Pictures copies.
+        let displayedWallpaperURLs = NSScreen.screens.compactMap {
+            NSWorkspace.shared.desktopImageURL(for: $0)
+        }
+        WallpaperCache.scheduleRecordUse(
+            of: fileURL,
+            protecting: displayedWallpaperURLs
+        )
 
         if saveCopy {
             try? copyToPictures(fileURL)
@@ -52,7 +67,7 @@ struct WallpaperManager {
 
         // A stable, item-specific filename ensures the OS reloads the picture
         // (it caches by URL) while reusing the same file for the same image.
-        let fileURL = directory.appendingPathComponent(Self.safeFileName(for: item))
+        let fileURL = Self.cachedFileURL(for: item)
         try data.write(to: fileURL, options: .atomic)
         return fileURL
     }

@@ -65,6 +65,12 @@ For **Launch at login** to persist reliably, run the app from `/Applications`
 
 - The wallpaper is set with `NSWorkspace.setDesktopImageURL(_:for:options:)`,
   per screen.
+- Previous/Next uses a persisted history of wallpapers that were actually
+  displayed across relaunches and source changes; it never fetches merely
+  because navigation reached an edge.
+  History and the internal Application Support cache are capped at 100
+  wallpapers, and the cache also has a 1 GiB ceiling. Saved Pictures copies
+  are user-owned and are never removed.
 - A 30-minute timer plus wake-from-sleep checks compare the last-changed day to
   today and fetch a new image when a new day begins (`AppState.refreshIfNeeded`).
 - Launch-at-login uses `SMAppService.mainApp` (`LoginItem.swift`).
@@ -80,6 +86,7 @@ For **Launch at login** to persist reliably, run the app from `/Applications`
 | `MenuView.swift` | The menu bar panel (preview, controls, settings). |
 | `Settings.swift` | `UserDefaults`-backed preferences. |
 | `WallpaperManager.swift` | Download + apply the desktop picture. |
+| `WallpaperHistory.swift` / `WallpaperCache.swift` | Persists bounded display history and prunes cached files. |
 | `BingSource.swift` / `UnsplashSource.swift` | The two wallpaper providers. |
 | `LoginItem.swift` | Launch-at-login via `SMAppService`. |
 
@@ -121,8 +128,8 @@ Daily Frame is a thin client around two image sources. It bundles **no API keys*
   Gatekeeper warns on first launch — right-click → **Open** once.
 - **Needs the internet** to fetch images. Offline, it keeps the last wallpaper and
   shows an error in the menu.
-- **History is limited.** Bing exposes only ~8 recent days for Previous/Next;
-  Unsplash fetches more on demand.
+- **History is limited.** Previous/Next traverses up to 100 wallpapers actually
+  displayed by this version of the app; reaching an edge does not fetch more.
 - **Login-at-login** is most reliable when the app runs from `/Applications`.
 - **macOS 13+ only.**
 - **No guarantees.** This is a personal, hobby project provided **“as is”**, with
