@@ -119,8 +119,6 @@ private struct MainPanel: View {
 // MARK: - Settings panel
 
 private struct SettingsPanel: View {
-    @EnvironmentObject var state: AppState
-    @EnvironmentObject var settings: Settings
     @Binding var showingSettings: Bool
 
     var body: some View {
@@ -139,6 +137,32 @@ private struct SettingsPanel: View {
 
             Divider()
 
+            SettingsOptions()
+        }
+    }
+}
+
+/// A normal Settings scene keeps the app alive without a menu-bar extra and
+/// gives the user a second place to restore it.
+struct SettingsWindowView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Daily Frame Settings").font(.headline)
+            Divider()
+            SettingsOptions()
+        }
+        .padding(16)
+        .frame(width: 360)
+    }
+}
+
+private struct SettingsOptions: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var settings: Settings
+    @State private var confirmingHide = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Picker("Source", selection: $settings.source) {
                 ForEach(SourceKind.allCases) { kind in
                     Text(kind.displayName).tag(kind)
@@ -172,6 +196,37 @@ private struct SettingsPanel: View {
                 }
             Toggle("Show photo credit", isOn: $settings.showCredit)
             Toggle("Save image to Pictures", isOn: $settings.saveToFolder)
+            Toggle("Show menu-bar icon", isOn: Binding(
+                get: { settings.showMenuBarIcon },
+                set: { visible in
+                    if visible {
+                        settings.showMenuBarIcon = true
+                    } else {
+                        confirmingHide = true
+                    }
+                }
+            ))
+
+            if confirmingHide {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Daily Frame will keep running. Open it again from Applications or Spotlight to restore the icon.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") {
+                            confirmingHide = false
+                        }
+                        Button("Hide", role: .destructive) {
+                            confirmingHide = false
+                            settings.showMenuBarIcon = false
+                        }
+                    }
+                }
+                .padding(8)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
 
             Divider()
 

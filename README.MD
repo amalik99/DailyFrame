@@ -25,6 +25,7 @@ windows, no clutter: just a small menu in the status bar.
   - 🖥️ **Apply to all displays** or just the main one.
   - 🏷️ **Show photo title & credit** in the menu.
   - 💾 **Save image** to `~/Pictures/Daily Frame`.
+  - 🙈 **Hide the menu-bar icon** while the app keeps running; reopen the app to restore it.
   - Region picker (Bing only — hidden for Unsplash).
 
 ## Requirements
@@ -68,14 +69,18 @@ For **Launch at login** to persist reliably, run the app from `/Applications`
 - A 30-minute timer plus wake-from-sleep checks compare the last-changed day to
   today and fetch a new image when a new day begins (`AppState.refreshIfNeeded`).
 - Launch-at-login uses `SMAppService.mainApp` (`LoginItem.swift`).
-- It's a SwiftUI `MenuBarExtra` accessory app (`LSUIElement`), built with Swift
-  Package Manager and bundled into a `.app` by `build.sh`.
+- It is an `LSUIElement` accessory app whose native `NSStatusItem`/`NSPopover`
+  host embeds the SwiftUI menu. A hidden icon stays hidden at login; explicitly
+  opening Daily Frame restores it.
+- Swift Package Manager builds the executable, and `build.sh` bundles it into
+  a `.app`.
 
 ## Project layout
 
 | File | Purpose |
 | --- | --- |
-| `DailyFrameApp.swift` | App entry point, `MenuBarExtra`, app delegate. |
+| `DailyFrameApp.swift` | App entry point and app delegate. |
+| `MenuBarController.swift` | Native status item and SwiftUI popover lifecycle. |
 | `AppState.swift` | Daily refresh + Change/Next/Previous logic. |
 | `MenuView.swift` | The menu bar panel (preview, controls, settings). |
 | `Settings.swift` | `UserDefaults`-backed preferences. |
